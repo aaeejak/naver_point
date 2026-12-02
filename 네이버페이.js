@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         네이버페이 포인트 자동 받기
 // @namespace    http://adguard.com/
-// @version      4.4.0
+// @version      4.4.1
 // @description  네이버페이 클릭적립 + 보험 클릭미션 + 쇼핑 지원금 + 카페 혜택 + 마이카 클릭미션 + 쇼핑 쿠폰 자동 수령
 // @author       Feature Planner
 // @match        https://campaign2.naver.com/npay/v2/click-point/*
@@ -10,6 +10,7 @@
 // @match        https://mycar.naver.com/*
 // @match        https://campaign2.naver.com/npay/cafe/*
 // @match        https://shopping.naver.com/*
+// @match        https://*.shopping.naver.com/*
 // @run-at       document-idle
 // @updateURL    https://raw.githubusercontent.com/aaeejak/naver_point/main/%EB%84%A4%EC%9D%B4%EB%B2%84%ED%8E%98%EC%9D%B4.js
 // @downloadURL  https://raw.githubusercontent.com/aaeejak/naver_point/main/%EB%84%A4%EC%9D%B4%EB%B2%84%ED%8E%98%EC%9D%B4.js
@@ -19,7 +20,7 @@
 (function() {
     'use strict';
 
-    console.log('[NaverPay AP] 스크립트 로드됨 v4.4.0 — ' + window.location.href);
+    console.log('[NaverPay AP] 스크립트 로드됨 v4.4.1 — ' + window.location.href);
 
     // ── 모달/팝업 닫기 + 스크롤 잠금 해제 ──
     function dismissModals() {
@@ -142,11 +143,16 @@
                 console.log('[NaverPay AP] 쇼핑 쿠폰 팝업 닫기 ✅');
                 return;
             }
-            const coupon = document.querySelector('span[class*="CouponElement-module_circle"]:has(path[d^="M1 13.837"]):not([data-ap])');
+            // 네이버가 클래스명을 자주 바꿔서 여러 후보로 탐색 (해시 접미사는 무시)
+            const coupon = document.querySelector([
+                'button[class*="Coupon-module_button_download"]:not([data-ap]):not([disabled])',
+                'button[data-shp-contents-type="cupn"]:not([data-ap]):not([disabled])',
+                'span[class*="CouponElement-module_circle"]:has(path[d^="M1 13.837"]):not([data-ap])'
+            ].join(', '));
             if (coupon) {
                 coupon.dataset.ap = '1';
                 coupon.click();
-                console.log('[NaverPay AP] 쇼핑 쿠폰 받기 클릭 ✅');
+                console.log('[NaverPay AP] 쇼핑 쿠폰 받기 클릭 ✅', coupon.dataset.shpContentsDtl || '');
             }
         }, 500);
     }
