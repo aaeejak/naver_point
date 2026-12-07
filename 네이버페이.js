@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         네이버페이 포인트 자동 받기
 // @namespace    http://adguard.com/
-// @version      4.4.1
+// @version      4.5.0
 // @description  네이버페이 클릭적립 + 보험 클릭미션 + 쇼핑 지원금 + 카페 혜택 + 마이카 클릭미션 + 쇼핑 쿠폰 자동 수령
 // @author       Feature Planner
 // @match        https://campaign2.naver.com/npay/v2/click-point/*
@@ -20,7 +20,7 @@
 (function() {
     'use strict';
 
-    console.log('[NaverPay AP] 스크립트 로드됨 v4.4.1 — ' + window.location.href);
+    console.log('[NaverPay AP] 스크립트 로드됨 v4.5.0 — ' + window.location.href);
 
     // ── 모달/팝업 닫기 + 스크롤 잠금 해제 ──
     function dismissModals() {
@@ -30,6 +30,57 @@
         // body/html overflow:hidden 강제 해제 (모달이 스크롤 막는 것 방지)
         document.body.style.overflow = 'auto';
         document.documentElement.style.overflow = 'auto';
+    }
+
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // 숨긴 iframe으로 미션 URL 로드 → 랜딩 페이지가 뜰 시간을 준 뒤 제거
+    function hitInFrame(url, stayMs = 3000, timeoutMs = 10000) {
+        return new Promise(resolve => {
+            const f = document.createElement('iframe');
+            f.setAttribute('aria-hidden', 'true');
+            f.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+            let done = false;
+            const finish = () => {
+                if (done) return;
+                done = true;
+                setTimeout(() => { f.remove(); resolve(); }, stayMs);
+            };
+            f.onload = finish; // 랜딩이 프레임을 거부해도 load는 발생함 (요청은 이미 서버에 도달)
+            setTimeout(finish, timeoutMs);
+            f.src = url;
+            document.body.appendChild(f);
+        });
+    }
+
+    // 예비 수단: 한 번 누르면 팝업 하나를 열어 미션을 차례로 방문 (사용자 클릭이라 팝업 차단 안 걸림)
+    function showManualButton(urls) {
+        if (document.getElementById('naverpay-ap-btn')) return;
+        const b = document.createElement('button');
+        b.id = 'naverpay-ap-btn';
+        b.type = 'button';
+        b.textContent = `포인트 미션 ${urls.length}개 직접 받기`;
+        b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;padding:10px 14px;border:0;border-radius:20px;background:#03c75a;color:#fff;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer';
+        b.onclick = () => {
+            const w = window.open('about:blank', 'naverpay_ap');
+            if (!w) { b.textContent = '팝업이 차단됨 — 이 사이트 팝업 허용 필요'; return; }
+            b.disabled = true;
+            let i = 0;
+            const next = () => {
+                if (i >= urls.length) {
+                    try { w.close(); } catch (e) {}
+                    b.textContent = '완료 ✅';
+                    setTimeout(() => b.remove(), 2000);
+                    return;
+                }
+                b.textContent = `받는 중… ${i + 1}/${urls.length}`;
+                w.location.href = urls[i++];
+                setTimeout(next, 3500);
+            };
+            next();
+        };
+        document.body.appendChild(b);
+        setTimeout(() => b.remove(), 60000);
     }
 
     // ── 백그라운드 미션 실행기 (보험 / 마이카 공통) ──
@@ -58,24 +109,20 @@
 
             found = true;
             window.scrollTo(0, 0);
-            const urls = els.map(el => el.href);
+            const urls = [...new Set(els.map(el => el.href))];
             console.log('[NaverPay AP] 미션 URL:', urls);
 
-            let i = 0;
-            function openNext() {
-                if (i >= urls.length) {
-                    console.log('[NaverPay AP] 모든 미션 클릭 적립 완료 ✅');
-                    return;
+            // window.open / el.click()은 사용자 동작 없이 호출되면 Chrome 팝업 차단에 걸림.
+            // 숨긴 iframe으로 클릭 URL을 로드하면 팝업 없이 같은 요청(쿠키·리퍼러 포함)이 나감.
+            (async () => {
+                for (let i = 0; i < urls.length; i++) {
+                    console.log(`[NaverPay AP] 미션 ${i + 1}/${urls.length} 로드: ${urls[i]}`);
+                    await hitInFrame(urls[i]);
+                    await sleep(delayMs);
                 }
-                const url = urls[i++];
-                console.log(`[NaverPay AP] 미션 ${i}/${urls.length} 열기: ${url}`);
-                const w = window.open(url, '_blank');
-                if (w) {
-                    setTimeout(() => { try { w.close(); } catch(e) {} }, 3000);
-                }
-                setTimeout(openNext, delayMs);
-            }
-            openNext();
+                console.log('[NaverPay AP] 모든 미션 클릭 요청 완료 ✅');
+                showManualButton(urls);
+            })();
         }
 
         // Next.js SPA라 렌더링이 늦음 — 3초 후 시작
